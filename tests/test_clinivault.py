@@ -1133,3 +1133,80 @@ def test_round4_complete_25_bug_audit_fixes(tmp_path: Path, monkeypatch):
         rot_q2 = s_client.post("/api/query", json={"diagnosis_code": "44054006", "exclude_race": "native", "session_id": "rot-b"}).json()
         assert rot_q2["allowed"] is False and rot_q2["status"] == "BLOCKED_DIFFERENCING_ATTACK"
         monkeypatch.delenv("CLINIVAULT_STRICT_PRIVACY", raising=False)
+
+
+def test_round5_receipt_js_roundtrip_atomic_batch_and_synthea_v3_attacks(tmp_path: Path):
+    """Deep-dive Round-5 fixes:
+    1. JS JSON round-trip (140.0 -> 140) verifies cleanly in /api/verify-receipt.
+    2. Failed Table 1 compare / TTE never commits a phantom ALLOWED entry for Cohort A.
+    3. Browser upload never exposes server temp path in /api/overview.data_dir_path.
+    4. patients.csv quarantine reason_detail never echoes raw unshifted dates or misplaced PII.
+    5. run_bad_input_suite() passes 8/8 on Synthea v3 CSVs with extra SYSTEM/CATEGORY/MIDDLE/FIPS columns."""
+    # 1. patients.csv quarantine reason_detail strips raw bad BIRTHDATE/DEATHDATE strings
+    bad_p = tmp_path / "bad_p"
+    bad_p.mkdir()
+    (bad_p / "patients.csv").write_text(
+        "Id,BIRTHDATE,DEATHDATE,GENDER\n"
+        "p1,1975-01-01,,F\n"
+        "p2,not-a-date-secret@example.com,,M\n"
+        "p3,1980-01-01,2099-12-31,M\n",
+        encoding="utf-8",
+    )
+    (bad_p / "conditions.csv").write_text("START,STOP,PATIENT,ENCOUNTER,CODE,DESCRIPTION\n2018-01-01,,p1,e1,44054006,Diabetes\n", encoding="utf-8")
+    (bad_p / "medications.csv").write_text("START,STOP,PATIENT,PAYER,ENCOUNTER,CODE,DESCRIPTION\n2018-02-01,,p1,pay1,e1,860975,Metformin 500 MG\n", encoding="utf-8")
+    (bad_p / "observations.csv").write_text("DATE,PATIENT,ENCOUNTER,CODE,DESCRIPTION,VALUE,UNITS,TYPE\n2018-06-01,p1,e1,4548-4,HbA1c,6.4,%,numeric\n", encoding="utf-8")
+    bad_db = tmp_path / "bad_p.duckdb"
+    res = run_pipeline(PipelineConfig(data_dir=bad_p, db_path=bad_db, persist_data_dir_path=False))
+    assert res.pii_scan["passed"] is True
+    eng = ClinicalQueryEngine(bad_db, min_cell_size=1)
+    try:
+        assert eng.get_overview()["data_dir_path"] == ""
+        q_items = eng.get_quarantine_records()["items"]
+        assert len(q_items) == 2
+        for item in q_items:
+            assert "secret@example.com" not in item["reason_detail"]
+            assert "2099-12-31" not in item["reason_detail"]
+    finally:
+        eng.close()
+
+    # 2. Full Coherent DB: JS float->int receipt round-trip + atomic batch firewall
+    full_db = Path("clinivault.duckdb")
+    if full_db.exists():
+        app = create_app(db_path=full_db, min_cell_size=10, audit_db_path=tmp_path / "r5_audit.db")
+        client = TestClient(app)
+
+        # Whole-number lab threshold (140.0 -> JS JSON 140) MUST verify hash_valid=True!
+        q = client.post("/api/query", json={
+            "diagnosis_code": "59621000",
+            "lab_code": "8480-6",
+            "lab_operator": ">",
+            "lab_threshold": 140.0,
+            "group_by": "gender",
+            "session_id": "r5-rcpt",
+        }).json()
+        assert q["allowed"] is True and q["count"] == 356
+        rcpt = q["reproducibility_receipt"]
+        js_sim = json.loads(json.dumps(rcpt).replace("140.0", "140").replace("100.0", "100"))
+        vr = client.post("/api/verify-receipt", json={"receipt": js_sim}).json()
+        assert vr["verified"] is True and vr["hash_valid"] is True and vr["count_matches"] is True
+
+        # Atomic batch firewall: failed Cohort B must NOT leak a phantom ALLOWED Cohort A!
+        sid = "r5-atomic-cmp"
+        cmp_fail = client.post("/api/compare", json={
+            "name_a": "All T2D",
+            "cohort_a": {"diagnosis_code": "44054006"},
+            "name_b": "Empty",
+            "cohort_b": {"diagnosis_code": "000000000"},
+            "session_id": sid,
+        }).json()
+        assert cmp_fail["allowed"] is False
+        events = client.get("/api/privacy/audit", params={"session_id": sid}).json()["events"]
+        assert all(e["status"] != "ALLOWED" for e in events)
+
+    # 3. Real Synthea v3 dataset (extra SYSTEM/CATEGORY/MIDDLE/FIPS columns + child row 1) passes 8/8 attacks!
+    syn_dir = Path("data/synthea-sample-csv")
+    if syn_dir.is_dir():
+        syn_rep = run_bad_input_suite(data_dir=syn_dir)
+        assert syn_rep["passed_count"] == syn_rep["total_scenarios"] == 8, f"Synthea v3 attack failures: {[s for s in syn_rep['scenarios'] if not s['passed']]}"
+        assert syn_rep["pii_scan_passed"] is True
+        assert syn_rep["date_shift_invariance"]["invariant"] is True

@@ -373,7 +373,7 @@ def _execute_pipeline(con: duckdb.DuckDBPyConnection, config: PipelineConfig, t0
         if birth_date is None:
             pat_bad_date_count += 1
             q_offset += 1
-            pat_quarantine_rows.append((q_offset, "patients", row_num, birth_err or "MISSING_BIRTHDATE", f"Invalid BIRTHDATE: {raw_birth}", json.dumps(redact_quarantine_payload(rec, salt=config.salt))))
+            pat_quarantine_rows.append((q_offset, "patients", row_num, birth_err or "MISSING_BIRTHDATE", "Invalid or missing BIRTHDATE", json.dumps(redact_quarantine_payload(rec, salt=config.salt))))
             continue
 
         raw_death = _get_aliased(rec_lower, "DEATHDATE")
@@ -381,7 +381,7 @@ def _execute_pipeline(con: duckdb.DuckDBPyConnection, config: PipelineConfig, t0
         if death_err is not None:
             pat_bad_date_count += 1
             q_offset += 1
-            pat_quarantine_rows.append((q_offset, "patients", row_num, death_err, f"Invalid DEATHDATE: {raw_death}", json.dumps(redact_quarantine_payload(rec, salt=config.salt))))
+            pat_quarantine_rows.append((q_offset, "patients", row_num, death_err, "Invalid DEATHDATE", json.dumps(redact_quarantine_payload(rec, salt=config.salt))))
             continue
 
         if death_date is not None and death_date < birth_date:
@@ -1523,7 +1523,7 @@ def _execute_pipeline(con: duckdb.DuckDBPyConnection, config: PipelineConfig, t0
     con.execute("CREATE TABLE pipeline_metadata (key VARCHAR PRIMARY KEY, value VARCHAR)")
     meta = {
         "data_dir_name": (config.dataset_name or config.data_dir.name),
-        "data_dir_path": str(config.data_dir.resolve()),
+        "data_dir_path": str(config.data_dir.resolve()) if config.persist_data_dir_path else "",
         "dataset_fingerprint": dataset_fingerprint,
         "run_timestamp_utc": dt.datetime.now(dt.timezone.utc).isoformat(),
         "duration_seconds": str(duration),

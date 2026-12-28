@@ -222,6 +222,21 @@ def apply_disclosure_control_to_breakdown(
 # 4c. Cryptographic Study Reproducibility Receipt (Zero-PII SHA-256 Attestation)
 # ---------------------------------------------------------------------------
 
+def _canonicalize_json_value(val: Any) -> Any:
+    """Normalize numeric types so JS JSON.stringify (140) and Python float (140.0) hash identically."""
+    if isinstance(val, bool) or val is None:
+        return val
+    if isinstance(val, float):
+        if val.is_integer():
+            return int(val)
+        return val
+    if isinstance(val, dict):
+        return {str(k): _canonicalize_json_value(v) for k, v in val.items()}
+    if isinstance(val, list):
+        return [_canonicalize_json_value(x) for x in val]
+    return val
+
+
 def compute_study_receipt(
     *,
     dataset_fingerprint: str,
@@ -234,23 +249,24 @@ def compute_study_receipt(
 ) -> dict[str, Any]:
     """Generate a deterministic, zero-PII SHA-256 attestation binding dataset, DQ grade,
     privacy policy, cohort query definition, and released aggregate count."""
-    canonical_def = json.dumps(cohort_definition, sort_keys=True, separators=(",", ":"))
+    norm_def = _canonicalize_json_value(cohort_definition)
+    canonical_def = json.dumps(norm_def, sort_keys=True, separators=(",", ":"))
     def_hash = hashlib.sha256(canonical_def.encode("utf-8")).hexdigest()[:16]
     payload = {
         "dataset_fingerprint": dataset_fingerprint,
-        "kahn_dq_score": kahn_dq_score,
-        "date_shift_enabled": date_shift_enabled,
-        "min_cell_size": min_cell_size,
-        "privacy_mode": privacy_mode,
+        "kahn_dq_score": _canonicalize_json_value(float(kahn_dq_score)),
+        "date_shift_enabled": bool(date_shift_enabled),
+        "min_cell_size": int(min_cell_size),
+        "privacy_mode": str(privacy_mode),
         "cohort_definition_hash": def_hash,
-        "released_count": released_count,
+        "released_count": int(released_count) if released_count is not None else None,
     }
     receipt_hash = hashlib.sha256(
         json.dumps(payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
     ).hexdigest()
     return {
         **payload,
-        "cohort_definition": cohort_definition,
+        "cohort_definition": norm_def,
         "receipt_hash": receipt_hash,
     }
 
@@ -435,6 +451,161 @@ class PrivacyFirewall:
             }
 
     # -- Evaluation ----------------------------------------------------------
+
+    def evaluate_batch(
+        self,
+        *,
+        session_id: str,
+        items: list[tuple[str, set[str] | frozenset[str]]],
+        check_differencing: bool = True,
+    ) -> tuple[bool, list[dict[str, Any]]]:
+        """Atomically evaluate multiple cohorts (e.g. Table 1 A/B or TTE at-risk/events) under one lock.
+        Commits ALLOWED entries ONLY if every item passes; if any item fails, commits a single
+        refusal audit record and leaves zero partial ALLOWED entries in history or SQLite."""
+        with self._lock:
+            history = self._sessions.setdefault(session_id, [])
+            prior_sets: list[tuple[int | None, str, frozenset[str]]] = [
+                (r.query_id, r.query_label, r.patient_set)
+                for r in history
+                if r.status == "ALLOWED" and r.patient_set
+            ]
+            for wf in self._waterfall_sets.get(session_id, []):
+                prior_sets.append((None, "attrition step", wf))
+
+            psets = [(label, frozenset(pts)) for label, pts in items]
+
+            # 1. Validate small-cell floor for every item first
+            for idx, (label, pset) in enumerate(psets):
+                if len(pset) < self.min_cell_size:
+                    self._counter += 1
+                    qid = self._counter
+                    reason = f"Cohort size is below the minimum privacy threshold ({self.min_cell_size})."
+                    rec = QueryAuditRecord(
+                        query_id=qid,
+                        session_id=session_id,
+                        query_label=label,
+                        raw_count=len(pset),
+                        released_count=None,
+                        status="SUPPRESSED_SMALL_CELL",
+                        reason=reason,
+                        privacy_mode="exact",
+                    )
+                    history.append(rec)
+                    self._persist_record(rec)
+                    statuses = [
+                        {
+                            "allowed": False,
+                            "suppressed": True,
+                            "status": "SUPPRESSED_SMALL_CELL" if j == idx else "ABORTED_BATCH",
+                            "count": None,
+                            "reason": reason,
+                            "query_id": qid,
+                        }
+                        for j in range(len(psets))
+                    ]
+                    return False, statuses
+
+            # 2. Validate pairwise & 3-query partition differencing for each item against prior sets
+            #    (and against earlier items in this same batch, treated tentatively)
+            if check_differencing:
+                tentative = list(prior_sets)
+                for idx, (label, pset) in enumerate(psets):
+                    conflict_reason: str | None = None
+                    for prev_qid, prev_lbl, prev_set in tentative:
+                        if prev_set == pset:
+                            continue
+                        only_prev = len(prev_set - pset)
+                        only_curr = len(pset - prev_set)
+                        overlap = len(prev_set & pset)
+                        if (0 < only_prev < self.min_cell_size) or (0 < only_curr < self.min_cell_size) or (0 < overlap < self.min_cell_size):
+                            ref = f"prior query #{prev_qid} ('{prev_lbl}')" if prev_qid is not None else f"prior {prev_lbl}"
+                            conflict_reason = (
+                                f"Blocked potential differencing attack relative to {ref}: "
+                                f"set difference or overlap falls between 1 and {self.min_cell_size - 1} patients."
+                            )
+                            break
+
+                    if conflict_reason is None:
+                        recent = tentative[-30:]
+                        for i in range(len(recent)):
+                            _, _, s1 = recent[i]
+                            if s1 == pset:
+                                continue
+                            for j in range(i + 1, len(recent)):
+                                _, _, s2 = recent[j]
+                                if s2 == pset or s1 == s2:
+                                    continue
+                                r1 = len(s1 - (s2 | pset))
+                                r2 = len(s2 - (s1 | pset))
+                                r3 = len(pset - (s1 | s2))
+                                if (0 < r1 < self.min_cell_size) or (0 < r2 < self.min_cell_size) or (0 < r3 < self.min_cell_size):
+                                    conflict_reason = (
+                                        f"Blocked potential 3-query partition differencing attack: "
+                                        f"union residual falls between 1 and {self.min_cell_size - 1} patients."
+                                    )
+                                    break
+                            if conflict_reason is not None:
+                                break
+
+                    if conflict_reason is not None:
+                        self._counter += 1
+                        qid = self._counter
+                        rec = QueryAuditRecord(
+                            query_id=qid,
+                            session_id=session_id,
+                            query_label=label,
+                            raw_count=len(pset),
+                            released_count=None,
+                            status="BLOCKED_DIFFERENCING_ATTACK",
+                            reason=conflict_reason,
+                            privacy_mode="exact",
+                        )
+                        history.append(rec)
+                        self._persist_record(rec)
+                        statuses = [
+                            {
+                                "allowed": False,
+                                "suppressed": True,
+                                "status": "BLOCKED_DIFFERENCING_ATTACK" if j == idx else "ABORTED_BATCH",
+                                "count": None,
+                                "reason": conflict_reason,
+                                "query_id": qid,
+                            }
+                            for j in range(len(psets))
+                        ]
+                        return False, statuses
+
+                    tentative.append((None, label, pset))
+
+            # 3. All items passed! Commit every ALLOWED record atomically.
+            verdicts: list[dict[str, Any]] = []
+            for label, pset in psets:
+                self._counter += 1
+                qid = self._counter
+                rec = QueryAuditRecord(
+                    query_id=qid,
+                    session_id=session_id,
+                    query_label=label,
+                    raw_count=len(pset),
+                    released_count=len(pset),
+                    status="ALLOWED",
+                    reason="Passed k-anonymity small-cell threshold and multi-query differencing checks.",
+                    privacy_mode="exact",
+                    patient_set=pset,
+                )
+                history.append(rec)
+                self._persist_record(rec)
+                verdicts.append({
+                    "allowed": True,
+                    "suppressed": False,
+                    "status": "ALLOWED",
+                    "count": len(pset),
+                    "min_cell_size": self.min_cell_size,
+                    "privacy_mode": "exact",
+                    "reason": rec.reason,
+                    "query_id": qid,
+                })
+            return True, verdicts
 
     def evaluate(
         self,

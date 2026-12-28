@@ -157,6 +157,7 @@ class ClinicalQueryEngine:
         date_shift: bool = True,
         salt: str | None = None,
         display_name: str | None = None,
+        persist_data_dir_path: bool = True,
     ) -> dict[str, Any]:
         """Atomically ingest a new clinical CSV folder into a staging DuckDB file,
         swap it cleanly onto self.db_path (releasing Windows locks under self._lock),
@@ -174,6 +175,7 @@ class ClinicalQueryEngine:
             "date_shift": date_shift,
             "min_cell_size": self.min_cell_size,
             "dataset_name": display_name or resolved_dir.name,
+            "persist_data_dir_path": persist_data_dir_path,
         }
         if salt:
             cfg_kwargs["salt"] = salt
@@ -1846,32 +1848,22 @@ class ClinicalQueryEngine:
             pts_a, crit_a = self._resolve_cohort_patients(con, cohort_a)
             pts_b, crit_b = self._resolve_cohort_patients(con, cohort_b)
 
-            # Check A vs B differencing first so blocked comparisons never pollute session history
-            if len(pts_a) >= self.min_cell_size and len(pts_b) >= self.min_cell_size:
-                only_a = len(pts_a - pts_b)
-                only_b = len(pts_b - pts_a)
-                overlap = len(pts_a & pts_b)
-                if (0 < only_a < self.min_cell_size) or (0 < only_b < self.min_cell_size) or (0 < overlap < self.min_cell_size):
-                    return self._assert_zero_pii({
-                        "allowed": False,
-                        "reason": (
-                            f"Cohort comparison refused (BLOCKED_DIFFERENCING_ATTACK): cohorts A and B differ or overlap "
-                            f"by 1 to {self.min_cell_size - 1} patients, which could isolate individuals."
-                        ),
-                        "cohort_a": {"name": name_a, "count": None, "status": "BLOCKED_DIFFERENCING_ATTACK"},
-                        "cohort_b": {"name": name_b, "count": None, "status": "BLOCKED_DIFFERENCING_ATTACK"},
-                        "rows": [],
-                    })
-
-            # Evaluate BOTH cohorts against the caller's unified session_id so Table 1 cannot bypass
-            # cross-query differencing checks relative to prior /api/query or /api/compare calls!
-            v_a = self.firewall.evaluate(session_id=session_id, query_label=f"Compare A: {name_a}", matched_patients=pts_a, check_differencing=True)
-            v_b = self.firewall.evaluate(session_id=session_id, query_label=f"Compare B: {name_b}", matched_patients=pts_b, check_differencing=True)
-
-            if not v_a["allowed"] or not v_b["allowed"]:
+            # Atomically evaluate BOTH cohorts against prior history AND against each other
+            # so a blocked/small Cohort B never leaves a phantom ALLOWED Cohort A in the firewall!
+            ok_batch, verdicts = self.firewall.evaluate_batch(
+                session_id=session_id,
+                items=[
+                    (f"Compare A: {name_a}", pts_a),
+                    (f"Compare B: {name_b}", pts_b),
+                ],
+                check_differencing=True,
+            )
+            v_a, v_b = verdicts[0], verdicts[1]
+            if not ok_batch:
+                fail_v = v_a if v_a["status"] != "ABORTED_BATCH" else v_b
                 return self._assert_zero_pii({
                     "allowed": False,
-                    "reason": f"Cohort comparison refused: both cohorts must pass k >= {self.min_cell_size} and differencing checks (A: {v_a['status']}, B: {v_b['status']}).",
+                    "reason": f"Cohort comparison refused ({fail_v['status']}): {fail_v['reason']}",
                     "cohort_a": {"name": name_a, "count": None, "status": v_a["status"]},
                     "cohort_b": {"name": name_b, "count": None, "status": v_b["status"]},
                     "rows": [],
@@ -2148,33 +2140,22 @@ class ClinicalQueryEngine:
                     "intervals": [],
                 })
 
-            # Register both at-risk and event cohorts in PrivacyFirewall under session_id to prevent cross-endpoint differencing
-            v_risk = self.firewall.evaluate(
+            # Atomically evaluate BOTH at-risk and event cohorts under one lock so a blocked
+            # outcome cohort never commits a phantom ALLOWED at-risk entry into session history!
+            ok_tte, tte_verdicts = self.firewall.evaluate_batch(
                 session_id=session_id,
-                query_label=f"TTE at-risk: {drug_generic}" + (f" (SNOMED {diagnosis_code})" if diagnosis_code else ""),
-                matched_patients=eligible_pids,
+                items=[
+                    (f"TTE at-risk: {drug_generic}" + (f" (SNOMED {diagnosis_code})" if diagnosis_code else ""), eligible_pids),
+                    (f"TTE outcome: LOINC {lab_code} {op} {lab_threshold}", event_pids),
+                ],
                 check_differencing=True,
             )
-            if not v_risk["allowed"]:
+            if not ok_tte:
+                fail_v = next((v for v in tte_verdicts if v["status"] != "ABORTED_BATCH"), tte_verdicts[0])
                 return self._assert_zero_pii({
                     "allowed": False,
                     "suppressed": True,
-                    "reason": f"Time-to-event curve refused ({v_risk['status']}): {v_risk['reason']}",
-                    "total_at_risk": None,
-                    "total_events": None,
-                    "intervals": [],
-                })
-            v_evt = self.firewall.evaluate(
-                session_id=session_id,
-                query_label=f"TTE outcome: LOINC {lab_code} {op} {lab_threshold}",
-                matched_patients=event_pids,
-                check_differencing=True,
-            )
-            if not v_evt["allowed"]:
-                return self._assert_zero_pii({
-                    "allowed": False,
-                    "suppressed": True,
-                    "reason": f"Time-to-event curve refused ({v_evt['status']}): {v_evt['reason']}",
+                    "reason": f"Time-to-event curve refused ({fail_v['status']}): {fail_v['reason']}",
                     "total_at_risk": None,
                     "total_events": None,
                     "intervals": [],

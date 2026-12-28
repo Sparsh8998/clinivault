@@ -504,6 +504,7 @@ def create_app(
                 date_shift=date_shift,
                 salt=(salt.strip() if salt and salt.strip() else None),
                 display_name=safe_name,
+                persist_data_dir_path=False,
             )
         except HTTPException:
             raise

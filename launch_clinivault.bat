@@ -60,7 +60,7 @@ powershell -NoProfile -Command "try { $r = Invoke-WebRequest -UseBasicParsing -U
 if %errorlevel%==0 (
     if not "%CUSTOM_DIR%"=="" (
         echo [SWITCH] CliniVault server is already running; hot-swapping to "%CUSTOM_DIR%"...
-        powershell -NoProfile -Command "$body = @{ data_dir = '%CUSTOM_DIR%'; date_shift = $true } | ConvertTo-Json; Invoke-RestMethod -Method Post -Uri '%URL%/api/dataset/load-folder' -ContentType 'application/json' -Body $body | Out-Null"
+        powershell -NoProfile -Command "$body = @{ data_dir = $env:CUSTOM_DIR; date_shift = $true } | ConvertTo-Json; Invoke-RestMethod -Method Post -Uri ($env:URL + '/api/dataset/load-folder') -ContentType 'application/json' -Body $body | Out-Null"
         if errorlevel 1 (
             echo [ERROR] Live dataset switch failed on "%CUSTOM_DIR%".
             pause

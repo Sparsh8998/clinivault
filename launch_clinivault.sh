@@ -34,9 +34,10 @@ fi
 if curl -fsS "$URL/api/health" >/dev/null 2>&1; then
   if [ -n "$CUSTOM_DIR" ]; then
     echo "[SWITCH] Server already running; hot-swapping to $CUSTOM_DIR..."
+    PAYLOAD="$("$PYTHON" -c 'import json, sys; print(json.dumps({"data_dir": sys.argv[1], "date_shift": True}))' "$CUSTOM_DIR")"
     curl -fsS -X POST "$URL/api/dataset/load-folder" \
       -H "Content-Type: application/json" \
-      -d "{\"data_dir\": \"$CUSTOM_DIR\", \"date_shift\": true}" >/dev/null
+      -d "$PAYLOAD" >/dev/null
   else
     echo "[OK] CliniVault server is already running at $URL"
   fi

@@ -552,7 +552,7 @@ async function loadInitial() {
     api("/api/overview"),
     api("/api/research-question"),
     api("/api/catalog"),
-    api("/api/privacy/demo-targets"),
+    api("/api/privacy/demo-targets").catch(() => null),
     api(`/api/privacy/budget?session_id=${encodeURIComponent(SESSION_ID)}`),
   ]);
   demoTargets = targets;
@@ -749,7 +749,7 @@ function renderVocabTable(tab) {
         form.elements.namedItem("drug_generic").value = val;
       } else if (kind === "lab") {
         form.elements.namedItem("lab_code").value = val;
-        if (btn.dataset.med) form.elements.namedItem("lab_threshold").value = btn.dataset.med;
+        form.elements.namedItem("lab_threshold").value = btn.dataset.med ?? "";
       }
       document.getElementById("nl-parsed-feedback")?.classList.add("hidden");
       document.getElementById("global-error")?.classList.add("hidden");
@@ -1186,9 +1186,39 @@ function renderActiveFilterChips() {
 
   strip.querySelectorAll("[data-clear-field]").forEach((btn) => {
     btn.addEventListener("click", () => {
-      const el = form.elements.namedItem(btn.dataset.clearField);
-      if (el) {
-        el.value = el.name === "lab_temporal" ? "any" : "";
+      const key = btn.dataset.clearField;
+      const clearNamed = (name, val = "") => {
+        const node = form.elements.namedItem(name);
+        if (node) node.value = val;
+      };
+      clearNamed(key, key === "lab_temporal" ? "any" : "");
+      // Cascade-clear dependent sub-filters so removing a parent chip never leaves an invalid orphan filter
+      if (key === "lab_code") {
+        clearNamed("lab_threshold");
+        clearNamed("lab_window_days");
+        clearNamed("lab_temporal", "any");
+      } else if (key === "drug_generic") {
+        clearNamed("min_age_at_drug");
+        clearNamed("max_age_at_drug");
+        const t = form.elements.namedItem("lab_temporal")?.value || "any";
+        if (t.includes("first_drug")) {
+          clearNamed("lab_temporal", "any");
+          clearNamed("lab_window_days");
+        }
+      } else if (key === "diagnosis_code" || key === "diagnosis_text") {
+        const hasDiag =
+          (form.elements.namedItem("diagnosis_code")?.value || "").trim() ||
+          (form.elements.namedItem("diagnosis_text")?.value || "").trim();
+        if (!hasDiag) {
+          clearNamed("min_age_at_diagnosis");
+          clearNamed("max_age_at_diagnosis");
+          if (form.elements.namedItem("lab_temporal")?.value === "after_first_diagnosis") {
+            clearNamed("lab_temporal", "any");
+            clearNamed("lab_window_days");
+          }
+        }
+      } else if (key === "lab_temporal") {
+        clearNamed("lab_window_days");
       }
       renderActiveFilterChips();
     });
@@ -1616,6 +1646,8 @@ document.getElementById("preset-small").addEventListener("click", () => {
 document.getElementById("preset-diff").addEventListener("click", async () => {
   const btn = document.getElementById("preset-diff");
   btn.disabled = true;
+  document.getElementById("nl-parsed-feedback")?.classList.add("hidden");
+  document.getElementById("global-error")?.classList.add("hidden");
   try {
     const t = (demoTargets && demoTargets.differencing) || {
       diagnosis_code: "44054006",
@@ -1650,10 +1682,10 @@ document.getElementById("preset-diff").addEventListener("click", async () => {
         session_id: SESSION_ID,
       }),
     });
-    renderQueryResult(
-      q2,
-      `Step 1 released <strong>${fmt(q1.count)}</strong> patients; Step 2 attempted to subtract a &lt;10 slice and was refused by the differencing firewall.`
-    );
+    const note = q1.allowed
+      ? `Step 1 released <strong>${fmt(q1.count)}</strong> patients; Step 2 attempted to subtract a &lt;${minCellSize} slice and was refused by the differencing firewall.`
+      : `Step 1 cohort fell below the k &ge; ${minCellSize} privacy floor on this dataset, so both queries were suppressed.`;
+    renderQueryResult(q2, note);
     loadFirewallAudit();
   } catch (err) {
     showGlobalError(`Differencing demo failed: ${err.message}`);

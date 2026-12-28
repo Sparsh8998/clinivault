@@ -103,7 +103,7 @@ Open **http://127.0.0.1:8000** in your browser (interactive OpenAPI docs at **ht
 python -m clinivault query --diagnosis-code 44054006 --drug metformin --min-age 18 --lab-code 4548-4 --lab-op ">" --lab-threshold 5.7 --lab-temporal after_first_drug --group-by gender
 ```
 
-### 4. Run Automated Tests (19 Pytest Cases)
+### 4. Run Automated Tests (20 Pytest Cases)
 ```bash
 pytest -v
 ```
@@ -132,7 +132,7 @@ clinivault/
 docs/
   DESIGN_AND_AI_LOG.md                     # Design brief, limitations & honest AI log
 tests/
-  test_clinivault.py                       # 19 unit, integration, privacy, concurrency & red-team tests
+  test_clinivault.py                       # 20 unit, integration, privacy, concurrency & red-team tests
 launch_clinivault.bat                      # One-click Windows auto-installer & drag-and-drop folder launcher
 launch_clinivault.sh                       # One-click macOS/Linux auto-installer & folder launcher
 pyproject.toml                             # Standard Python package metadata

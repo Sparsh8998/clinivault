@@ -16,6 +16,7 @@ class PipelineConfig:
     min_cell_size: int = 10
     allow_utc_death_rollover_days: int = 1
     dataset_name: str | None = None
+    persist_data_dir_path: bool = True
 
     @property
     def patients_csv(self) -> Path:
@@ -42,6 +43,7 @@ PATIENT_PII_COLUMNS: tuple[str, ...] = (
     "PASSPORT",
     "PREFIX",
     "FIRST",
+    "MIDDLE",
     "LAST",
     "SUFFIX",
     "MAIDEN",
@@ -49,6 +51,7 @@ PATIENT_PII_COLUMNS: tuple[str, ...] = (
     "ADDRESS",
     "CITY",
     "COUNTY",
+    "FIPS",
     "ZIP",
     "LAT",
     "LON",
