@@ -1,0 +1,988 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CliniVault — Clinical Data Research Workbench</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <a class="skip-link" href="#main-content">Skip to main content</a>
+
+  <div class="app-frame">
+    <!-- Persistent Top Utility Bar -->
+    <header class="topbar" role="banner">
+      <div class="topbar-left">
+        <button
+          class="menu-toggle"
+          id="menu-toggle"
+          type="button"
+          aria-controls="sidebar-nav"
+          aria-expanded="false"
+          aria-label="Toggle navigation menu"
+        >
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true">
+            <line x1="3" y1="6" x2="21" y2="6" />
+            <line x1="3" y1="12" x2="21" y2="12" />
+            <line x1="3" y1="18" x2="21" y2="18" />
+          </svg>
+        </button>
+
+        <a class="brand" href="#cohort" aria-label="CliniVault home">
+          <span class="brand-mark" aria-hidden="true">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 3v18M3 12h18" />
+            </svg>
+          </span>
+          <span class="brand-text">
+            <span class="brand-name">CliniVault</span>
+            <span class="brand-sep" aria-hidden="true">/</span>
+            <span class="brand-dataset" id="topbar-dataset">Loading dataset</span>
+          </span>
+        </a>
+        <button class="dataset-switch-btn" type="button" id="btn-open-dataset-modal">Change folder</button>
+      </div>
+
+      <div class="topbar-right">
+        <div class="telemetry-ledger" aria-label="Active privacy safeguards">
+          <span class="telemetry-item" id="status-shift">
+            <span class="status-dot accent" aria-hidden="true"></span>
+            <span>Date shift: pending</span>
+          </span>
+          <span class="telemetry-item" id="status-pii">
+            <span class="status-dot ok" aria-hidden="true"></span>
+            <span>PII scan: pending</span>
+          </span>
+          <span class="telemetry-item" id="status-k">Cell floor: k &ge; 10</span>
+        </div>
+        <button class="btn btn-secondary btn-sm" type="button" id="btn-export-report">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+            <polyline points="7 10 12 15 17 10" />
+            <line x1="12" y1="15" x2="12" y2="3" />
+          </svg>
+          <span>Export audit JSON</span>
+        </button>
+      </div>
+    </header>
+
+    <div class="workspace-body">
+      <!-- Quiet Single-Line Navigation Rail -->
+      <aside class="sidebar" id="sidebar-nav" aria-label="Primary navigation">
+        <div>
+          <div class="nav-section-label">Workbench</div>
+          <nav class="nav-list">
+            <a class="nav-link active" href="#cohort" data-view="cohort" aria-current="page">
+              <svg class="nav-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="11" cy="11" r="7" />
+                <line x1="20" y1="20" x2="16.2" y2="16.2" />
+              </svg>
+              <span class="nav-title">Cohort queries</span>
+              <span class="nav-count" id="nav-badge-cohort">—</span>
+            </a>
+
+            <a class="nav-link" href="#analytics" data-view="analytics">
+              <svg class="nav-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <polyline points="22 12 18 12 15 20 9 4 6 12 2 12" />
+              </svg>
+              <span class="nav-title">Clinical analytics</span>
+              <span class="nav-count">SMD</span>
+            </a>
+
+            <a class="nav-link" href="#pipeline" data-view="pipeline">
+              <svg class="nav-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <ellipse cx="12" cy="5" rx="8" ry="3" />
+                <path d="M20 12c0 1.66-3.58 3-8 3s-8-1.34-8-3" />
+                <path d="M4 5v14c0 1.66 3.58 3 8 3s8-1.34 8-3V5" />
+              </svg>
+              <span class="nav-title">Data &amp; quarantine</span>
+              <span class="nav-count" id="nav-badge-quarantine">—</span>
+            </a>
+
+            <a class="nav-link" href="#privacy" data-view="privacy">
+              <svg class="nav-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect x="4" y="11" width="16" height="10" rx="2" />
+                <path d="M8 11V7a4 4 0 0 1 8 0v4" />
+              </svg>
+              <span class="nav-title">Privacy &amp; firewall</span>
+              <span class="nav-count" id="nav-badge-firewall">0</span>
+            </a>
+
+            <a class="nav-link" href="#attacks" data-view="attacks">
+              <svg class="nav-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M12 21s7-3.6 7-9V5.5L12 3 5 5.5V12c0 5.4 7 9 7 9z" />
+                <line x1="12" y1="8.5" x2="12" y2="12.5" />
+                <line x1="12" y1="16" x2="12.01" y2="16" />
+              </svg>
+              <span class="nav-title">Bad-input lab</span>
+              <span class="nav-count" id="nav-badge-attacks">8</span>
+            </a>
+          </nav>
+        </div>
+
+        <div class="sidebar-footer">
+          <div class="sidebar-meta-row">
+            <span>ETL runtime</span>
+            <strong id="sidebar-duration">—</strong>
+          </div>
+          <div class="sidebar-meta-row">
+            <span>Rows scanned</span>
+            <strong id="sidebar-rows">—</strong>
+          </div>
+          <div class="shortcut-note">
+            <span>Views</span>
+            <kbd>Alt</kbd><span>+</span><kbd>1</kbd><span>–</span><kbd>5</kbd>
+          </div>
+          <button class="cmd-trigger" type="button" id="btn-open-cmd" aria-label="Open command switcher">
+            <span>Quick jump</span>
+            <span><kbd>Ctrl</kbd> <kbd>K</kbd></span>
+          </button>
+        </div>
+      </aside>
+
+      <!-- Main Workbench Sheet -->
+      <main class="main-content" id="main-content" tabindex="-1">
+        <div id="sr-announcer" class="sr-only" aria-live="polite" aria-atomic="true"></div>
+        <div id="global-error" class="alert hidden" role="alert"></div>
+
+        <!-- ============================================================ -->
+        <!-- VIEW 1: COHORT QUERIES -->
+        <!-- ============================================================ -->
+        <section class="view active" id="view-cohort" aria-labelledby="heading-cohort">
+          <div class="page-head">
+            <div>
+              <h1 id="heading-cohort">Cohort queries</h1>
+              <p class="page-desc">Aggregate-only counts over de-identified, date-shifted clinical records. Individual patient records are never returned.</p>
+            </div>
+          </div>
+
+          <!-- Primary Research Question & Inclusion Cascade -->
+          <section class="section-block" aria-labelledby="heading-rq">
+            <div class="rq-hero">
+              <div class="rq-question-col">
+                <h2 id="heading-rq">Verified research question</h2>
+                <p class="rq-question" id="rq-question">
+                  <span class="skeleton skeleton-line" style="width: 82%;"></span>
+                </p>
+              </div>
+              <div class="rq-figure-block" aria-live="polite">
+                <div class="rq-answer-value" id="rq-answer">—</div>
+                <div class="rq-answer-unit">qualifying patients</div>
+                <div class="rq-answer-sub" id="rq-answer-pct"></div>
+              </div>
+            </div>
+
+            <ol class="funnel-list" id="rq-funnel" aria-label="Cohort inclusion funnel">
+              <li class="funnel-item"><span class="skeleton skeleton-block"></span></li>
+              <li class="funnel-item"><span class="skeleton skeleton-block"></span></li>
+              <li class="funnel-item"><span class="skeleton skeleton-block"></span></li>
+              <li class="funnel-item"><span class="skeleton skeleton-block"></span></li>
+            </ol>
+
+            <div class="rq-details-grid">
+              <div id="rq-dist-wrap">
+                <h3>Peak post-metformin HbA1c distribution</h3>
+                <p class="helper-text">Adult T2D + metformin cohort; bins below 10 patients are suppressed</p>
+                <div class="dist-bars" id="rq-dist"></div>
+              </div>
+
+              <div>
+                <h3>Qualifying lab summary</h3>
+                <dl class="metric-list" id="rq-stats"></dl>
+                <p class="rules-footnote" id="rq-rules"></p>
+              </div>
+            </div>
+          </section>
+
+          <!-- Custom Cohort Explorer -->
+          <section class="section-block" aria-labelledby="heading-explorer">
+            <div class="section-head">
+              <div>
+                <h2 id="heading-explorer">Custom cohort explorer</h2>
+                <p class="helper-text">Filter by SNOMED diagnosis, normalized generic medication, LOINC lab threshold, and relative timing</p>
+              </div>
+            </div>
+
+            <div class="workbench-inset">
+              <div class="nl-bar">
+                <label class="sr-only" for="nl-query-input">Describe a clinical cohort in plain English</label>
+                <input
+                  id="nl-query-input"
+                  type="text"
+                  placeholder="Describe a cohort, e.g. diabetes on metformin aged >= 18 with hba1c > 5.7 after drug by gender"
+                  autocomplete="off"
+                />
+                <button class="btn btn-primary" type="button" id="btn-parse-run-nl">Parse &amp; run</button>
+                <button class="btn btn-secondary" type="button" id="btn-parse-nl">Parse only</button>
+              </div>
+              <div id="nl-parsed-feedback" class="helper-text hidden" style="margin: -4px 0 12px;" aria-live="polite"></div>
+
+              <div class="preset-strip" role="group" aria-label="Quick demo queries">
+                <span class="preset-label">Examples</span>
+                <button class="text-action" type="button" id="preset-t2d">T2D + Metformin + HbA1c &gt; 5.7%</button>
+                <button class="text-action" type="button" id="preset-small">Test &lt; 10 suppression</button>
+                <button class="text-action warn" type="button" id="preset-diff">Run 2-step differencing attack</button>
+              </div>
+
+              <form id="cohort-form" novalidate>
+                <fieldset class="field-group">
+                  <legend>Primary clinical criteria</legend>
+                  <div class="form-grid-3">
+                    <div class="field">
+                      <label for="f-diag-code">Diagnosis SNOMED code</label>
+                      <input id="f-diag-code" type="text" name="diagnosis_code" placeholder="44054006" list="cond-list" autocomplete="off" />
+                    </div>
+                    <div class="field">
+                      <label for="f-diag-text">Diagnosis keyword</label>
+                      <input id="f-diag-text" type="text" name="diagnosis_text" placeholder="Diabetes, Hypertension" autocomplete="off" />
+                    </div>
+                    <div class="field">
+                      <label for="f-drug">Generic medication</label>
+                      <input id="f-drug" type="text" name="drug_generic" placeholder="metformin, lisinopril" list="med-list" autocomplete="off" />
+                    </div>
+
+                    <div class="field">
+                      <label for="f-lab-code">Lab LOINC code</label>
+                      <input id="f-lab-code" type="text" name="lab_code" placeholder="4548-4" list="lab-list" autocomplete="off" />
+                    </div>
+                    <div class="field">
+                      <label for="f-lab-threshold">Lab threshold</label>
+                      <div class="split-control">
+                        <select id="f-lab-op" name="lab_operator" aria-label="Lab comparison operator">
+                          <option value=">">&gt;</option>
+                          <option value=">=">&gt;=</option>
+                          <option value="<">&lt;</option>
+                          <option value="<=">&lt;=</option>
+                          <option value="=">=</option>
+                        </select>
+                        <input id="f-lab-threshold" type="number" step="any" name="lab_threshold" placeholder="5.7" />
+                      </div>
+                    </div>
+                    <div class="field">
+                      <label for="f-lab-temporal">Lab timing rule</label>
+                      <select id="f-lab-temporal" name="lab_temporal">
+                        <option value="any">Any date</option>
+                        <option value="after_first_drug">Strictly after first drug date</option>
+                        <option value="on_or_after_first_drug">On or after first drug date</option>
+                        <option value="before_first_drug">Before first drug date</option>
+                        <option value="after_first_diagnosis">After first diagnosis date</option>
+                      </select>
+                    </div>
+                  </div>
+                </fieldset>
+
+                <details class="advanced-disclosure" id="advanced-filters">
+                  <summary>
+                    <span>Additional filters: age, comorbidities, lab window, demographics &amp; stratification</span>
+                    <svg class="chev" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <polyline points="6 9 12 15 18 9" />
+                    </svg>
+                  </summary>
+                  <div class="form-grid-3 advanced-grid">
+                    <div class="field">
+                      <label for="f-min-age">Age at first drug (min / max)</label>
+                      <div class="split-equal">
+                        <input id="f-min-age" type="number" name="min_age_at_drug" min="0" max="125" placeholder="Min (e.g. 18)" aria-label="Minimum age at first drug" />
+                        <input id="f-max-age" type="number" name="max_age_at_drug" min="0" max="125" placeholder="Max" aria-label="Maximum age at first drug" />
+                      </div>
+                    </div>
+                    <div class="field">
+                      <label for="f-min-diag-age">Age at diagnosis (min / max)</label>
+                      <div class="split-equal">
+                        <input id="f-min-diag-age" type="number" name="min_age_at_diagnosis" min="0" max="125" placeholder="Min (e.g. 40)" aria-label="Minimum age at diagnosis" />
+                        <input id="f-max-diag-age" type="number" name="max_age_at_diagnosis" min="0" max="125" placeholder="Max" aria-label="Maximum age at diagnosis" />
+                      </div>
+                    </div>
+                    <div class="field">
+                      <label for="f-diag-2">Comorbidity SNOMED (AND)</label>
+                      <input id="f-diag-2" type="text" name="diagnosis_code_2" placeholder="59621000" list="cond-list" autocomplete="off" />
+                    </div>
+
+                    <div class="field">
+                      <label for="f-exclude-diag">Exclude diagnosis SNOMED</label>
+                      <input id="f-exclude-diag" type="text" name="exclude_diagnosis_code" placeholder="Optional" list="cond-list" autocomplete="off" />
+                    </div>
+                    <div class="field">
+                      <label for="f-drug-2">Co-prescribed drug (AND)</label>
+                      <input id="f-drug-2" type="text" name="drug_generic_2" placeholder="lisinopril" list="med-list" autocomplete="off" />
+                    </div>
+                    <div class="field">
+                      <label for="f-exclude-drug">Exclude medication (NOT)</label>
+                      <input id="f-exclude-drug" type="text" name="exclude_drug_generic" placeholder="Optional" list="med-list" autocomplete="off" />
+                    </div>
+
+                    <div class="field">
+                      <label for="f-lab-window">Lab window (max days)</label>
+                      <input id="f-lab-window" type="number" name="lab_window_days" min="1" max="36500" placeholder="365" />
+                    </div>
+                    <div class="field">
+                      <label for="f-group-by">Stratify breakdown by</label>
+                      <select id="f-group-by" name="group_by">
+                        <option value="">None (total count only)</option>
+                        <option value="gender">Gender</option>
+                        <option value="race">Race</option>
+                        <option value="ethnicity">Ethnicity</option>
+                        <option value="marital_status">Marital status</option>
+                        <option value="state">State</option>
+                      </select>
+                    </div>
+                    <div class="field">
+                      <label for="f-gender">Gender (include / exclude)</label>
+                      <div class="split-equal">
+                        <select id="f-gender" name="gender" aria-label="Include gender">
+                          <option value="">Any</option>
+                          <option value="F">Female (F)</option>
+                          <option value="M">Male (M)</option>
+                        </select>
+                        <select id="f-exclude-gender" name="exclude_gender" aria-label="Exclude gender">
+                          <option value="">Exclude none</option>
+                          <option value="F">Exclude F</option>
+                          <option value="M">Exclude M</option>
+                        </select>
+                      </div>
+                    </div>
+
+                    <div class="field">
+                      <label for="f-race">Race</label>
+                      <input id="f-race" type="text" name="race" placeholder="white, black, asian" />
+                    </div>
+                    <div class="field">
+                      <label for="f-exclude-race">Exclude race</label>
+                      <input id="f-exclude-race" type="text" name="exclude_race" placeholder="native" />
+                    </div>
+                    <div class="field">
+                      <label for="f-birth-year">Birth year (min / max)</label>
+                      <div class="split-equal">
+                        <input id="f-birth-year" type="number" name="min_birth_year" min="1850" max="2026" placeholder="Min" aria-label="Minimum birth year" />
+                        <input id="f-max-birth-year" type="number" name="max_birth_year" min="1850" max="2026" placeholder="Max" aria-label="Maximum birth year" />
+                      </div>
+                    </div>
+                    <div class="field">
+                      <label for="f-vital-status">Vital status</label>
+                      <select id="f-vital-status" name="deceased_only">
+                        <option value="">Any</option>
+                        <option value="true">Deceased only</option>
+                        <option value="false">Living only</option>
+                      </select>
+                    </div>
+                  </div>
+                </details>
+
+                <div class="privacy-mode-bar" role="region" aria-label="Query privacy mechanism">
+                  <div class="dp-controls">
+                    <label class="toggle-label" for="f-dp-mode">
+                      <input id="f-dp-mode" type="checkbox" />
+                      <span>Differential privacy mode (Laplace noise)</span>
+                    </label>
+                    <label class="dp-eps-wrap" for="f-dp-epsilon">
+                      <span>Spend &epsilon;</span>
+                      <select id="f-dp-epsilon" disabled>
+                        <option value="0.5" selected>0.5 (stronger)</option>
+                        <option value="1.0">1.0 (balanced)</option>
+                        <option value="2.0">2.0 (higher accuracy)</option>
+                      </select>
+                    </label>
+                  </div>
+                  <div class="dp-budget-meter" id="dp-budget-meter">
+                    <span id="dp-budget-text">Session &epsilon; budget: 5.0 / 5.0</span>
+                    <div class="bar-track" style="margin-top: 4px; width: 176px;" aria-hidden="true">
+                      <div class="bar-fill" id="dp-budget-fill" style="width: 100%;"></div>
+                    </div>
+                  </div>
+                </div>
+
+                <div id="active-filters-strip" class="active-filters-strip hidden" aria-label="Active cohort filters"></div>
+
+                <div class="form-actions">
+                  <button class="btn btn-primary" type="submit" id="btn-run-query">Run cohort query</button>
+                  <button class="btn btn-secondary" type="button" id="btn-clear-form">Clear filters</button>
+                  <button class="btn btn-ghost" type="button" id="btn-reset-session">Reset firewall &amp; &epsilon; budget</button>
+                </div>
+              </form>
+
+              <datalist id="cond-list"></datalist>
+              <datalist id="med-list"></datalist>
+              <datalist id="lab-list"></datalist>
+
+              <div id="query-result" class="result-panel hidden" role="region" aria-label="Cohort query result" aria-live="polite"></div>
+            </div>
+          </section>
+
+          <!-- Population & Vocabulary Browser -->
+          <section class="section-block" aria-labelledby="heading-vocab">
+            <div class="section-head">
+              <div>
+                <h2 id="heading-vocab">Population &amp; vocabulary browser</h2>
+                <p class="helper-text">Aggregate concept prevalence (k &ge; 10 only). Select any item to populate the cohort explorer</p>
+              </div>
+              <div class="form-actions">
+                <div class="seg-tabs" role="tablist" aria-label="Vocabulary categories">
+                  <button class="seg-btn active" type="button" role="tab" aria-selected="true" data-vocab="conditions">Top diagnoses</button>
+                  <button class="seg-btn" type="button" role="tab" aria-selected="false" data-vocab="medications">Top generic drugs</button>
+                  <button class="seg-btn" type="button" role="tab" aria-selected="false" data-vocab="labs">Top labs</button>
+                </div>
+                <button class="btn btn-secondary btn-sm" type="button" id="btn-export-vocab-csv">Export CSV</button>
+              </div>
+            </div>
+            <div class="table-scroll" tabindex="0" role="region" aria-label="Prevalent clinical concepts">
+              <table class="data-table" id="vocab-table">
+                <thead></thead>
+                <tbody></tbody>
+              </table>
+            </div>
+          </section>
+        </section>
+
+        <!-- ============================================================ -->
+        <!-- VIEW 2: CLINICAL ANALYTICS -->
+        <!-- ============================================================ -->
+        <section class="view" id="view-analytics" aria-labelledby="heading-analytics" hidden>
+          <div class="page-head">
+            <div>
+              <h1 id="heading-analytics">Clinical analytics</h1>
+              <p class="page-desc">Side-by-side Table 1 baseline comparisons with Standardized Mean Differences and longitudinal time-to-event curves, gated by k &ge; 10 and group-certainty control.</p>
+            </div>
+          </div>
+
+          <!-- Table 1 Cohort Comparator -->
+          <section class="section-block" aria-labelledby="heading-table1">
+            <div class="section-head">
+              <div>
+                <h2 id="heading-table1">Table 1 cohort comparator</h2>
+                <p class="helper-text">Flags |SMD| &ge; 0.1 as clinically imbalanced and suppresses small or 100%-certain cells</p>
+              </div>
+              <div class="form-actions">
+                <div class="seg-tabs" role="group" aria-label="Table 1 comparison presets">
+                  <button class="seg-btn active" type="button" id="cmp-preset-metformin">Metformin: HbA1c &gt; 5.7% vs &le; 5.7%</button>
+                  <button class="seg-btn" type="button" id="cmp-preset-t2d-htn">Type 2 Diabetes vs Hypertension</button>
+                  <button class="seg-btn hidden" type="button" id="cmp-preset-custom">Pinned A vs B</button>
+                </div>
+                <button class="btn btn-secondary btn-sm" type="button" id="btn-export-t1-csv">Export CSV</button>
+              </div>
+            </div>
+
+            <div id="table1-legend" class="cohort-legend hidden"></div>
+            <div id="table1-meta" class="helper-text" style="margin-bottom: 12px;" aria-live="polite"></div>
+
+            <div class="table-scroll" tabindex="0" role="region" aria-label="Table 1 baseline characteristics comparison">
+              <table class="data-table" id="table1-grid">
+                <thead>
+                  <tr>
+                    <th scope="col">Category</th>
+                    <th scope="col">Characteristic</th>
+                    <th scope="col" class="num" id="t1-col-a">Cohort A</th>
+                    <th scope="col" class="num" id="t1-col-b">Cohort B</th>
+                    <th scope="col" class="num">SMD</th>
+                    <th scope="col">Balance</th>
+                  </tr>
+                </thead>
+                <tbody></tbody>
+              </table>
+            </div>
+          </section>
+
+          <!-- Longitudinal Time-to-Event Curve -->
+          <section class="section-block" aria-labelledby="heading-tte">
+            <div class="section-head">
+              <div>
+                <h2 id="heading-tte">Longitudinal time-to-event incidence curve</h2>
+                <p class="helper-text">Cumulative incidence from index prescription to first qualifying lab outcome; sparse tail bins (&lt; 10) suppressed</p>
+              </div>
+              <div class="form-actions">
+                <button class="btn btn-secondary btn-sm" type="button" id="btn-export-tte-svg">Download SVG</button>
+                <button class="btn btn-secondary btn-sm" type="button" id="btn-export-tte-csv">Export CSV</button>
+              </div>
+            </div>
+
+            <div class="workbench-inset">
+              <form id="tte-form">
+                <div class="form-grid-3">
+                  <div class="field">
+                    <label for="tte-diag">Diagnosis SNOMED</label>
+                    <input id="tte-diag" name="diagnosis_code" type="text" value="44054006" list="cond-list" />
+                  </div>
+                  <div class="field">
+                    <label for="tte-drug">Index drug &amp; min age</label>
+                    <div class="split-equal">
+                      <input id="tte-drug" name="drug_generic" type="text" value="metformin" list="med-list" aria-label="Index generic drug" />
+                      <input id="tte-min-age" name="min_age_at_drug" type="number" min="0" max="125" value="18" placeholder="Any age" aria-label="Minimum age at first drug" />
+                    </div>
+                  </div>
+                  <div class="field">
+                    <label for="tte-lab">Outcome LOINC / Op / Threshold</label>
+                    <div class="triple-control">
+                      <input id="tte-lab" name="lab_code" type="text" value="4548-4" aria-label="Outcome LOINC" />
+                      <select id="tte-op" name="lab_operator" aria-label="Outcome operator">
+                        <option value=">" selected>&gt;</option>
+                        <option value=">=">&gt;=</option>
+                        <option value="<">&lt;</option>
+                        <option value="<=">&lt;=</option>
+                      </select>
+                      <input id="tte-thr" name="lab_threshold" type="number" step="any" value="5.7" aria-label="Outcome threshold" />
+                    </div>
+                  </div>
+                </div>
+                <div class="form-actions" style="margin-top: 12px;">
+                  <button class="btn btn-primary btn-sm" type="submit" id="btn-run-tte">Compute curve</button>
+                </div>
+              </form>
+            </div>
+
+            <div id="tte-summary" class="tte-kpis hidden" aria-live="polite"></div>
+            <div id="tte-chart-wrap" class="tte-chart-wrap hidden"></div>
+
+            <div class="table-scroll" tabindex="0" role="region" aria-label="Time to event intervals">
+              <table class="data-table" id="tte-table">
+                <thead>
+                  <tr>
+                    <th scope="col">Time horizon</th>
+                    <th scope="col" class="num">At risk (start)</th>
+                    <th scope="col" class="num">Events in interval</th>
+                    <th scope="col" class="num">Cumulative events</th>
+                    <th scope="col" class="num">Cumulative incidence</th>
+                  </tr>
+                </thead>
+                <tbody></tbody>
+              </table>
+            </div>
+          </section>
+        </section>
+
+        <!-- ============================================================ -->
+        <!-- VIEW 3: DATA & QUARANTINE -->
+        <!-- ============================================================ -->
+        <section class="view" id="view-pipeline" aria-labelledby="heading-pipeline" hidden>
+          <div class="page-head">
+            <div>
+              <h1 id="heading-pipeline">Data &amp; quarantine ledger</h1>
+              <p class="page-desc">Complete row accounting across all four CSV files. Every rejected or deduplicated row is recorded with a reason and PII-redacted payload.</p>
+            </div>
+          </div>
+
+          <section class="section-block" aria-labelledby="heading-kahn">
+            <div class="section-head">
+              <div>
+                <h2 id="heading-kahn">Clinical data quality scorecard (Kahn framework)</h2>
+                <p class="helper-text">Automated verification across Completeness, Conformance, and Plausibility</p>
+              </div>
+              <div id="kahn-summary-badge"></div>
+            </div>
+            <div class="table-scroll" tabindex="0" role="region" aria-label="Kahn clinical data quality checks">
+              <table class="data-table" id="kahn-table">
+                <thead>
+                  <tr>
+                    <th scope="col">Dimension</th>
+                    <th scope="col">Check</th>
+                    <th scope="col">Status</th>
+                    <th scope="col">Measured result</th>
+                    <th scope="col">Details</th>
+                  </tr>
+                </thead>
+                <tbody></tbody>
+              </table>
+            </div>
+          </section>
+
+          <section class="section-block" aria-labelledby="heading-counts">
+            <div class="section-head">
+              <div>
+                <h2 id="heading-counts">Source row accounting &amp; stage timings</h2>
+                <p class="helper-text">Strict conservation invariant: raw rows equal clean plus quarantined on every table</p>
+              </div>
+            </div>
+            <div id="etl-timings-wrap" class="hidden" style="margin-bottom: 20px;"></div>
+            <div class="table-scroll" tabindex="0" role="region" aria-label="Source row accounting table">
+              <table class="data-table" id="counts-table">
+                <thead>
+                  <tr>
+                    <th scope="col">Source file</th>
+                    <th scope="col" class="num">Raw rows</th>
+                    <th scope="col" class="num">Clean rows</th>
+                    <th scope="col" class="num">Quarantined</th>
+                    <th scope="col" class="num">Retention</th>
+                  </tr>
+                </thead>
+                <tbody></tbody>
+              </table>
+            </div>
+          </section>
+
+          <section class="section-block" aria-labelledby="heading-audit">
+            <div class="section-head">
+              <div>
+                <h2 id="heading-audit">Normalization &amp; privacy audit rules</h2>
+              </div>
+            </div>
+            <div class="table-scroll" tabindex="0" role="region" aria-label="Normalization audit rules">
+              <table class="data-table" id="audit-table">
+                <thead>
+                  <tr>
+                    <th scope="col">Stage</th>
+                    <th scope="col">Table</th>
+                    <th scope="col">Rule</th>
+                    <th scope="col" class="num">Rows affected</th>
+                    <th scope="col">Details</th>
+                  </tr>
+                </thead>
+                <tbody></tbody>
+              </table>
+            </div>
+          </section>
+
+          <section class="section-block" aria-labelledby="heading-blanks">
+            <div class="section-head">
+              <div>
+                <h2 id="heading-blanks">Blank-field disposition &amp; unit consistency</h2>
+                <p class="helper-text" id="unit-invariant-banner"></p>
+              </div>
+            </div>
+            <div class="table-scroll" tabindex="0" role="region" aria-label="Blank field handling report">
+              <table class="data-table" id="blanks-table">
+                <thead>
+                  <tr>
+                    <th scope="col">Table</th>
+                    <th scope="col">Column</th>
+                    <th scope="col" class="num">Blank / NULL rows</th>
+                    <th scope="col">Handling rule</th>
+                  </tr>
+                </thead>
+                <tbody></tbody>
+              </table>
+            </div>
+          </section>
+
+          <section class="section-block" aria-labelledby="heading-quarantine">
+            <div class="section-head">
+              <div>
+                <h2 id="heading-quarantine">Redacted quarantine records</h2>
+                <p class="helper-text" id="quarantine-meta">Direct identifiers are scrubbed and UUIDs are replaced with HMAC pseudonyms</p>
+              </div>
+              <div class="filter-bar">
+                <label class="sr-only" for="q-filter-search">Search quarantine records</label>
+                <input id="q-filter-search" type="search" placeholder="Search reason or payload" autocomplete="off" />
+                <label class="sr-only" for="q-filter-table">Filter quarantine by table</label>
+                <select id="q-filter-table">
+                  <option value="">All tables</option>
+                  <option value="patients">patients</option>
+                  <option value="conditions">conditions</option>
+                  <option value="medications">medications</option>
+                  <option value="observations">observations</option>
+                </select>
+                <label class="sr-only" for="q-filter-reason">Filter quarantine by reason</label>
+                <select id="q-filter-reason">
+                  <option value="">All reasons</option>
+                </select>
+              </div>
+            </div>
+            <div class="table-scroll" tabindex="0" role="region" aria-label="Quarantined rows">
+              <table class="data-table" id="quarantine-table">
+                <thead>
+                  <tr>
+                    <th scope="col">ID</th>
+                    <th scope="col">Table</th>
+                    <th scope="col" class="num">Row</th>
+                    <th scope="col">Reason</th>
+                    <th scope="col">Redacted payload</th>
+                  </tr>
+                </thead>
+                <tbody></tbody>
+              </table>
+            </div>
+            <div class="table-footer" id="quarantine-pagination">
+              <span id="q-page-range">—</span>
+              <div class="form-actions">
+                <button class="btn btn-secondary btn-sm" type="button" id="q-prev-page" disabled>Previous</button>
+                <button class="btn btn-secondary btn-sm" type="button" id="q-next-page" disabled>Next</button>
+              </div>
+            </div>
+          </section>
+        </section>
+
+        <!-- ============================================================ -->
+        <!-- VIEW 4: PRIVACY & FIREWALL -->
+        <!-- ============================================================ -->
+        <section class="view" id="view-privacy" aria-labelledby="heading-privacy" hidden>
+          <div class="page-head">
+            <div>
+              <h1 id="heading-privacy">Privacy &amp; query firewall</h1>
+              <p class="page-desc">De-identification proof, 25-column patient privacy manifest, and live session protection against small-cell and differencing attacks.</p>
+            </div>
+          </div>
+
+          <section class="section-block split-columns" aria-label="De-identification summary and firewall logic">
+            <div>
+              <h2 id="heading-cert">De-identification verification</h2>
+              <dl class="kv-list" id="pii-cert"></dl>
+            </div>
+
+            <div>
+              <h2 id="heading-diff-explainer">Multi-query differencing defense</h2>
+              <p class="prose">
+                Static <code>k &ge; 10</code> suppression can be bypassed by subtracting two large overlapping cohorts — for example, querying 382 Type 2 Diabetes patients and then excluding a 1-person demographic slice (381 patients) to infer <code>382 &minus; 381 = 1</code>.
+              </p>
+              <p class="prose">
+                CliniVault tracks the internal pseudonymized patient set of every allowed query per session. Whenever a follow-up query differs from a prior release by 1 to 9 patients (<code>0 &lt; |A &Delta; B| &lt; 10</code>) or creates an asymmetric or narrow intersection below 10, the firewall refuses release before any count leaves the server. Stratified breakdowns also enforce complementary suppression and group-certainty checks.
+              </p>
+            </div>
+          </section>
+
+          <section class="section-block" aria-labelledby="heading-transform-live">
+            <div class="section-head">
+              <div>
+                <h2 id="heading-transform-live">Live de-identification &amp; normalization sandbox</h2>
+                <p class="helper-text">Runs the production HMAC pseudonymizer, per-patient date shifter, generic drug parser, and LOINC converter on any test record</p>
+              </div>
+            </div>
+            <div class="workbench-inset">
+              <form id="transform-form">
+                <div class="form-grid-3">
+                  <div class="field">
+                    <label for="t-pid">Sample patient ID</label>
+                    <input id="t-pid" name="sample_patient_id" type="text" value="demo-patient-001" />
+                  </div>
+                  <div class="field">
+                    <label for="t-dob">Birth date</label>
+                    <input id="t-dob" name="sample_birth_date" type="text" value="1974-04-12" />
+                  </div>
+                  <div class="field">
+                    <label for="t-drug-date">First drug timestamp</label>
+                    <input id="t-drug-date" name="sample_drug_date" type="text" value="2018-06-01T09:15:00Z" />
+                  </div>
+                  <div class="field">
+                    <label for="t-lab-date">Lab timestamp</label>
+                    <input id="t-lab-date" name="sample_lab_date" type="text" value="2018-11-18T14:20:00Z" />
+                  </div>
+                  <div class="field">
+                    <label for="t-drug">Raw RxNorm drug string</label>
+                    <input id="t-drug" name="sample_drug_description" type="text" value="24 HR Metformin hydrochloride 500 MG Extended Release Oral Tablet" />
+                  </div>
+                  <div class="field">
+                    <label for="t-lab-val">LOINC / Value / Unit</label>
+                    <div class="triple-control">
+                      <input id="t-lab-code" name="sample_lab_code" type="text" value="4548-4" aria-label="Sample LOINC code" />
+                      <input id="t-lab-val" name="sample_lab_value" type="text" value="48" aria-label="Sample lab value" />
+                      <input id="t-lab-unit" name="sample_lab_unit" type="text" value="mmol/mol" aria-label="Sample lab unit" />
+                    </div>
+                  </div>
+                </div>
+                <div class="form-actions" style="margin-top: 14px;">
+                  <button class="btn btn-primary btn-sm" type="submit" id="btn-run-transform">Run live transform</button>
+                </div>
+              </form>
+              <div id="transform-output" class="result-panel hidden" aria-live="polite"></div>
+            </div>
+          </section>
+
+          <section class="section-block" aria-labelledby="heading-receipt-verifier">
+            <div class="section-head">
+              <div>
+                <h2 id="heading-receipt-verifier">Independent study receipt verifier</h2>
+                <p class="helper-text">Paste any zero-PII SHA-256 study receipt JSON to validate cryptographic integrity and reproduce the live cohort count</p>
+              </div>
+              <button class="text-action" type="button" id="btn-load-last-receipt">Load latest query receipt</button>
+            </div>
+            <div class="workbench-inset">
+              <label class="sr-only" for="manual-receipt-input">Study receipt JSON</label>
+              <textarea id="manual-receipt-input" class="receipt-textarea" placeholder='Paste a study receipt JSON (or run a query and click "Load latest query receipt", then edit any digit to test tamper detection)'></textarea>
+              <div class="form-actions" style="margin-top: 12px;">
+                <button class="btn btn-primary btn-sm" type="button" id="btn-verify-manual-receipt">Verify receipt JSON</button>
+                <button class="btn btn-ghost btn-sm" type="button" id="btn-clear-manual-receipt">Clear</button>
+              </div>
+              <div id="manual-receipt-output" class="result-panel hidden" aria-live="polite"></div>
+            </div>
+          </section>
+
+          <section class="section-block" aria-labelledby="heading-firewall-log">
+            <div class="section-head">
+              <div>
+                <h2 id="heading-firewall-log">Live session firewall audit log</h2>
+                <p class="helper-text" id="session-id-label">Active browser session isolated per tab; suppressed counts are never recorded or displayed</p>
+              </div>
+              <div class="form-actions">
+                <button class="btn btn-secondary btn-sm" type="button" id="btn-new-session">New session</button>
+                <button class="btn btn-secondary btn-sm" type="button" id="btn-refresh-audit">Refresh log</button>
+                <button class="btn btn-ghost btn-sm" type="button" id="btn-reset-session-2">Reset session</button>
+              </div>
+            </div>
+            <div class="table-scroll" tabindex="0" role="region" aria-label="Firewall audit events">
+              <table class="data-table" id="firewall-table">
+                <thead>
+                  <tr>
+                    <th scope="col">Query</th>
+                    <th scope="col">Session</th>
+                    <th scope="col">Query description</th>
+                    <th scope="col">Status</th>
+                    <th scope="col" class="num">Released count</th>
+                    <th scope="col">Policy decision</th>
+                  </tr>
+                </thead>
+                <tbody></tbody>
+              </table>
+            </div>
+          </section>
+
+          <section class="section-block" aria-labelledby="heading-manifest">
+            <div class="section-head">
+              <div>
+                <h2 id="heading-manifest">25-column patient privacy manifest</h2>
+                <p class="helper-text">Exact disposition of every source column in <code>patients.csv</code> during ingestion</p>
+              </div>
+            </div>
+            <div class="table-scroll" tabindex="0" role="region" aria-label="Patient column privacy manifest">
+              <table class="data-table" id="manifest-table">
+                <thead>
+                  <tr>
+                    <th scope="col">Source column</th>
+                    <th scope="col">Disposition</th>
+                    <th scope="col">Rule applied</th>
+                  </tr>
+                </thead>
+                <tbody></tbody>
+              </table>
+            </div>
+          </section>
+        </section>
+
+        <!-- ============================================================ -->
+        <!-- VIEW 5: BAD-INPUT ATTACK LAB -->
+        <!-- ============================================================ -->
+        <section class="view" id="view-attacks" aria-labelledby="heading-attacks" hidden>
+          <div class="page-head">
+            <div>
+              <h1 id="heading-attacks">Bad-input &amp; privacy attack lab</h1>
+              <p class="page-desc">Derives an isolated sandbox from your clinical CSV folder, injects eight integrity and privacy attacks on top, and verifies every defense without touching the main store.</p>
+            </div>
+            <button class="btn btn-primary" type="button" id="btn-run-attacks">Run all 8 adversarial tests</button>
+          </div>
+
+          <div id="attacks-summary" class="attack-summary-banner hidden" role="status" aria-live="polite"></div>
+
+          <div id="attacks-empty" class="attack-manifest" aria-label="Scheduled adversarial scenarios">
+            <div class="manifest-row">
+              <span class="manifest-num">1</span>
+              <div>
+                <div class="manifest-title">Incompatible HbA1c units</div>
+                <p class="manifest-desc">Injects non-convertible mg/dL strings on LOINC 4548-4 and confirms quarantine</p>
+              </div>
+            </div>
+            <div class="manifest-row">
+              <span class="manifest-num">2</span>
+              <div>
+                <div class="manifest-title">Universal dominant-unit enforcement</div>
+                <p class="manifest-desc">Injects conflicting units on an unlisted numeric LOINC and verifies single-unit invariant</p>
+              </div>
+            </div>
+            <div class="manifest-row">
+              <span class="manifest-num">3</span>
+              <div>
+                <div class="manifest-title">IFCC mmol/mol to NGSP % conversion</div>
+                <p class="manifest-desc">Verifies formula harmonization into canonical % without dropping valid clinical labs</p>
+              </div>
+            </div>
+            <div class="manifest-row">
+              <span class="manifest-num">4</span>
+              <div>
+                <div class="manifest-title">Impossible dates &amp; inverted intervals</div>
+                <p class="manifest-desc">Injects pre-birth labs, invalid calendar dates, and stop-before-start prescriptions</p>
+              </div>
+            </div>
+            <div class="manifest-row">
+              <span class="manifest-num">5</span>
+              <div>
+                <div class="manifest-title">Orphan clinical records</div>
+                <p class="manifest-desc">Injects observations referencing nonexistent patient UUIDs and confirms referential isolation</p>
+              </div>
+            </div>
+            <div class="manifest-row">
+              <span class="manifest-num">6</span>
+              <div>
+                <div class="manifest-title">Small-cell singling-out query</div>
+                <p class="manifest-desc">Requests a &lt; 10 patient slice and confirms count suppression before release</p>
+              </div>
+            </div>
+            <div class="manifest-row">
+              <span class="manifest-num">7</span>
+              <div>
+                <div class="manifest-title">Two-query differencing attack</div>
+                <p class="manifest-desc">Attempts cohort subtraction to isolate 1–9 individuals and confirms firewall refusal</p>
+              </div>
+            </div>
+            <div class="manifest-row">
+              <span class="manifest-num">8</span>
+              <div>
+                <div class="manifest-title">Asymmetric differencing &amp; &epsilon;-DP lockout</div>
+                <p class="manifest-desc">Tests narrow-intersection blocking and strict session differential-privacy budget exhaustion</p>
+              </div>
+            </div>
+          </div>
+
+          <div id="attacks-list" class="attack-grid hidden" aria-live="polite"></div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <dialog class="cmd-dialog dataset-dialog" id="dataset-modal" aria-labelledby="dataset-modal-title">
+    <div class="dialog-head">
+      <div>
+        <h2 id="dataset-modal-title">Choose clinical CSV folder</h2>
+        <p class="helper-text">Provide any folder containing <code>patients.csv</code>, <code>conditions.csv</code>, <code>medications.csv</code>, and <code>observations.csv</code></p>
+      </div>
+      <button class="dialog-close" type="button" id="btn-close-dataset-modal" aria-label="Close folder dialog">&times;</button>
+    </div>
+
+    <div class="dialog-body">
+      <div class="dialog-section">
+        <h3>1. Browse a folder on your computer</h3>
+        <p class="helper-text">Opens your system folder picker and ingests only the 4 clinical CSVs; temporary upload copies are deleted immediately after ETL.</p>
+        <input id="dataset-folder-input" type="file" webkitdirectory directory multiple hidden />
+        <div class="form-actions">
+          <button class="btn btn-secondary btn-sm" type="button" id="btn-browse-folder">Choose folder...</button>
+          <span class="helper-text" id="picked-folder-label">No folder selected</span>
+        </div>
+        <div class="file-checklist hidden" id="picked-file-checklist" aria-live="polite"></div>
+        <div class="form-actions">
+          <button class="btn btn-primary btn-sm" type="button" id="btn-upload-folder" disabled>Ingest selected folder</button>
+        </div>
+      </div>
+
+      <div class="dialog-section">
+        <h3>2. Load directly from a local folder path</h3>
+        <p class="helper-text">Fastest for large datasets (100 MB+): DuckDB reads directly from disk with zero upload copy.</p>
+        <div id="dataset-candidates-wrap" class="hidden">
+          <div class="helper-text" style="margin-bottom: 6px;">Detected local folders</div>
+          <div class="candidate-list" id="dataset-candidates"></div>
+        </div>
+        <form id="dataset-path-form" class="path-row">
+          <label class="sr-only" for="dataset-path-input">Local path to clinical CSV folder</label>
+          <input id="dataset-path-input" type="text" placeholder="e.g. C:\path\to\clinical-csv-folder" autocomplete="off" />
+          <button class="btn btn-primary btn-sm" type="submit" id="btn-load-path">Load from path</button>
+        </form>
+      </div>
+
+      <div class="dialog-section">
+        <label class="toggle-label" for="dataset-date-shift">
+          <input id="dataset-date-shift" type="checkbox" checked />
+          <span>Apply consistent per-patient HIPAA date shifting (&plusmn;365 days)</span>
+        </label>
+        <div id="dataset-modal-status" class="result-panel hidden" style="margin-top: 6px;" aria-live="polite"></div>
+      </div>
+    </div>
+  </dialog>
+
+  <dialog class="cmd-dialog" id="cmd-palette" aria-label="Quick jump command palette">
+    <div class="cmd-input-wrap">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true">
+        <circle cx="11" cy="11" r="7" />
+        <line x1="20" y1="20" x2="16.2" y2="16.2" />
+      </svg>
+      <label class="sr-only" for="cmd-input">Filter views and actions</label>
+      <input id="cmd-input" class="cmd-input" type="text" placeholder="Jump to a view, run an example, or export..." autocomplete="off" />
+      <kbd>Esc</kbd>
+    </div>
+    <ul class="cmd-list" id="cmd-list" role="listbox"></ul>
+  </dialog>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>
